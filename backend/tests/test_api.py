@@ -1,10 +1,20 @@
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from app import data
-from app.main import app
+from app.main import SAMPLE, app, table
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def use_sample(monkeypatch):
+    """Pin the API to the bundled sample, even if real data has been downloaded."""
+    monkeypatch.setenv("INDICATORS_CSV", str(SAMPLE))
+    table.cache_clear()
+    yield
+    table.cache_clear()
 
 DF = pd.DataFrame(
     [("X", "XXX", 2000, "gdp_per_capita", 100.0), ("X", "XXX", 2010, "gdp_per_capita", 150.0),

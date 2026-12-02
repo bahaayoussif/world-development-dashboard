@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Node
+node_modules/
+
+# Real data written by backend/scripts/fetch_worldbank.py
+backend/data/indicators.csv
