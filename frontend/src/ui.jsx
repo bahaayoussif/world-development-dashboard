@@ -15,12 +15,13 @@ export function Stat({ label, value }) {
 // Horizontal bars. rows: [{ label, value }]
 export function Bars({ rows, format = (v) => v }) {
   const max = Math.max(...rows.map((r) => r.value), 1e-9)
+  const width = (v) => `${Math.max(0, v / max) * 100}%`
   return (
     <div className="bars">
       {rows.map((r) => (
         <div className="bar" key={r.label}>
           <span>{r.label}</span>
-          <i style={{ width: `${(r.value / max) * 100}%` }} />
+          <i style={{ width: width(r.value) }} />
           <em>{format(r.value)}</em>
         </div>
       ))}
@@ -28,12 +29,27 @@ export function Bars({ rows, format = (v) => v }) {
   )
 }
 
-// Line chart. series: [{ name, points: [{ x, y }] }] with numeric x and y.
+// Consecutive points with a value, so a missing year breaks the line instead of being bridged.
+function runs(points) {
+  const out = []
+  let run = []
+  for (const p of points) {
+    if (p.y == null) { if (run.length) out.push(run); run = [] } else run.push(p)
+  }
+  if (run.length) out.push(run)
+  return out
+}
+
+// Line chart. series: [{ name, points: [{ x, y }] }] with numeric x; y is null where there is no value.
 export function LineChart({ series, height = 260, yLabel = '' }) {
-  const all = series.flatMap((s) => s.points)
-  if (!all.length) return null
+  const every = series.flatMap((s) => s.points)
+  const all = every.filter((p) => p.y != null)
+  if (!all.length) return series.length ? <p className="sub">No values reported for this selection.</p> : null
   const W = 720, H = height, pad = { l: 56, r: 12, t: 10, b: 26 }
-  const xs = all.map((p) => p.x), ys = all.map((p) => p.y)
+  // The x axis spans every year asked for, so it stays put when a country starts late or stops early.
+  const xs = every.map((p) => p.x), ys = all.map((p) => p.y)
+  const empty = (s) => s.points.every((p) => p.y == null)
+  const gaps = series.some((s) => !empty(s) && s.points.some((p) => p.y == null))
   const x0 = Math.min(...xs), x1 = Math.max(...xs)
   const y0 = Math.min(...ys, 0), y1 = Math.max(...ys) || 1
   const sx = (x) => pad.l + ((x - x0) / (x1 - x0 || 1)) * (W - pad.l - pad.r)
@@ -52,17 +68,21 @@ export function LineChart({ series, height = 260, yLabel = '' }) {
         ))}
         <text x={pad.l} y={H - 6} fontSize="11" fill="#5d6b62">{x0}</text>
         <text x={W - pad.r} y={H - 6} fontSize="11" fill="#5d6b62" textAnchor="end">{x1}</text>
-        {series.map((s, i) => (
-          <polyline key={s.name} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="2"
-            strokeDasharray={s.dashed ? '5 4' : undefined}
-            points={s.points.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} />
-        ))}
+        {series.map((s, i) => runs(s.points).map((run) => (run.length === 1
+          ? <circle key={`${s.name}-${run[0].x}`} cx={sx(run[0].x)} cy={sy(run[0].y)} r="2.5" fill={COLORS[i % COLORS.length]} />
+          : <polyline key={`${s.name}-${run[0].x}`} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="2"
+              strokeDasharray={s.dashed ? '5 4' : undefined}
+              points={run.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} />
+        )))}
       </svg>
       <div className="legend">
         {series.map((s, i) => (
-          <span key={s.name} style={{ '--c': COLORS[i % COLORS.length] }}>{s.name}</span>
+          <span key={s.name} style={{ '--c': COLORS[i % COLORS.length], opacity: empty(s) ? 0.55 : 1 }}>
+            {s.name}{empty(s) ? ' (no data)' : ''}
+          </span>
         ))}
       </div>
+      {gaps && <p className="sub">A break in a line means no value was reported for those years.</p>}
     </div>
   )
 }

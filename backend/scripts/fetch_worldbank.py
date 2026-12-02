@@ -2,7 +2,8 @@
 
     python scripts/fetch_worldbank.py --start 2000 --end 2023
 
-Writes data/indicators.csv, which the API then uses instead of the sample.
+Writes data/indicators.csv, which the API uses instead of the invented sample.
+Years in which a country reported no value are left out of the file.
 Regional aggregates (for example "World" or "Euro area") are removed using the
 API's own country list.
 """
@@ -45,5 +46,6 @@ if __name__ == "__main__":
             for r in get_all(client, f"{API}/country/all/indicator/{code}", date=f"{args.start}:{args.end}"):
                 if r["countryiso3code"] in real and r["value"] is not None:
                     records.append((r["country"]["value"], r["countryiso3code"], int(r["date"]), key, r["value"]))
-    pd.DataFrame(records, columns=["country", "iso3", "year", "indicator", "value"]).to_csv(out, index=False)
+    table = pd.DataFrame(records, columns=["country", "iso3", "year", "indicator", "value"])
+    table.sort_values(["country", "indicator", "year"]).to_csv(out, index=False)
     print(f"Wrote {len(records):,} rows to {out}")
